@@ -19,7 +19,15 @@ const MONTH_NAMES = [
   "December"
 ];
 
+// 'full' (default) = regions + itinerary + events for one destination.
+// 'places' = ONE region of place guides for a single road-trip waypoint.
+// 'route'  = itinerary + events only, for a whole multi-stop road trip.
+type RecommendationScope = "full" | "places" | "route";
+
 interface RecommendationInput {
+  scope?: RecommendationScope;
+  /** Ordered stops — used by the 'route' scope. */
+  waypoints?: string[];
   destination: string;
   duration: number;
   partySize: number;
@@ -113,6 +121,75 @@ CONSTRAINTS
 - regions: 3–5 items, each with 2–4 hotels, 2–4 restaurants, and 2–4 excursions
 - Use real, currently-operating names. Do not invent.
 - Keep ALL description / activity text concise — one short sentence or phrase each, no run-ons. Respect the character limits noted above so the text fits neatly in spreadsheet cells.
+- Output JSON only. No markdown fences, no preamble.`;
+
+// Road-trip variants. A multi-stop trip is researched as one 'places' request per
+// waypoint (so each stop gets its own pin) plus a single 'route' request.
+const PLACES_PROMPT = `Research ONE stop on a road trip and return place recommendations as JSON.
+
+INSTRUCTIONS
+1. Use web search to find current information about the stop named in TRIP DETAILS.
+2. Return EXACTLY ONE region, named after the stop. Choose real, currently-operating tier-appropriate hotels, restaurants, and excursions/activities in or near the stop. Use actual names — do not invent. Favor places that are easy to reach by car (parking, EV charging where relevant).
+
+RESPONSE FORMAT (return EXACTLY this JSON structure, no other text):
+{
+  "regions": [
+    {
+      "region": "string (the stop's name)",
+      "description": "string (one short sentence about what the stop is known for — MAX ~120 characters)",
+      "hotels": [
+        { "name": "string", "price": "string (e.g. '$120/night')", "rating": "string (e.g. '★★★★')", "description": "string (MAX ~140 characters)" }
+      ],
+      "restaurants": [
+        { "name": "string", "cuisine": "string", "price": "string (e.g. '$$')", "description": "string (MAX ~140 characters)" }
+      ],
+      "excursions": [
+        { "name": "string", "duration": "string (e.g. '2–3 hrs')", "price": "string (e.g. '$75/person' or 'Free')", "description": "string (MAX ~140 characters)" }
+      ]
+    }
+  ]
+}
+
+CONSTRAINTS
+- Exactly 1 region with 3–4 hotels, 3–4 restaurants, and 3–4 excursions
+- Use real, currently-operating names. Do not invent.
+- Keep ALL text concise — one short sentence or phrase each.
+- Output JSON only. No markdown fences, no preamble.`;
+
+const ROUTE_PROMPT = `Research a multi-stop road trip and return a driving itinerary and annual events as JSON.
+
+INSTRUCTIONS
+1. Use web search to find current information about the route and its stops (in the order given in TRIP DETAILS).
+2. Build a day-by-day itinerary that travels the stops in order, using REAL named attractions, restaurants, and towns. Spread the days sensibly across the stops. Note drive legs (approximate distance / time) in "transport".
+3. List major annual events, festivals, and holidays at or near the stops (max 20).
+
+RESPONSE FORMAT (return EXACTLY this JSON structure, no other text):
+{
+  "itinerary": [
+    {
+      "day": number (1, 2, 3, ...),
+      "location": "string (town or stop for that day)",
+      "morning": "string (real activity / place — brief phrase, MAX ~160 characters)",
+      "afternoon": "string (brief phrase, MAX ~160 characters)",
+      "evening": "string (brief phrase, MAX ~160 characters)",
+      "transport": "string (drive leg, e.g. 'Denver → Moab, ~5.5 hrs / 355 mi')",
+      "notes": "string (tips, reservations, fuel/charging stops — brief, MAX ~160 characters)"
+    }
+  ],
+  "events": [
+    {
+      "name": "string (real event/festival name)",
+      "monthOrDate": "string (e.g. 'Late March' or 'July 14')",
+      "type": "string (Festival / Holiday / Cultural / Religious / Sport / Music / Food)",
+      "location": "string (which stop / where it happens)",
+      "description": "string (one-sentence summary)"
+    }
+  ]
+}
+
+CONSTRAINTS
+- Use real, currently-operating names. Do not invent.
+- Keep ALL text concise — one short sentence or phrase each.
 - Output JSON only. No markdown fences, no preamble.`;
 
 // ---------------------------------------------------------------------------
@@ -365,7 +442,15 @@ function getCacheKey(input: RecommendationInput): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-  return normalized || input.destination.trim().toLowerCase();
+  const base = normalized || input.destination.trim().toLowerCase();
+  // 'full' keeps the bare key so existing cache entries stay valid. The road-trip
+  // scopes get a prefix so a waypoint can never be served a full-destination result
+  // (or vice versa); 'route' also folds in the day count since its itinerary length
+  // depends on it.
+  const scope = input.scope ?? "full";
+  if (scope === "places") return `places:${base}`;
+  if (scope === "route") return `route:${input.duration}:${base}`;
+  return base;
 }
 
 // ---------------------------------------------------------------------------
@@ -380,6 +465,31 @@ function buildDynamicTripDetails(input: RecommendationInput): string {
       : input.tripStyle === "midrange"
         ? "Mid-Range (3-star hotels, economy flights, local restaurants, paid attractions)"
         : "Luxury (5-star hotels, business/first class flights, fine dining, private tours)";
+
+  const scope = input.scope ?? "full";
+
+  if (scope === "places") {
+    return `TRIP DETAILS (road trip)
+- Stop: ${input.destination}
+- Travel month: ${monthName}
+- Travelers: ${input.partySize}
+- Tier: ${tierLabel}
+
+Apply the instructions above to this stop. Prices must match the ${input.tripStyle} tier.`;
+  }
+
+  if (scope === "route") {
+    const stops = (input.waypoints ?? []).filter((w) => w.trim());
+    const route = stops.length ? stops : [input.destination];
+    return `TRIP DETAILS (road trip)
+- Route, in order: ${route.map((w, i) => `${i + 1}. ${w}`).join("; ")}
+- Duration: ${input.duration} days
+- Travel month: ${monthName}
+- Travelers: ${input.partySize}
+- Tier: ${tierLabel}
+
+Apply the instructions above to this route. The itinerary must have EXACTLY ${input.duration} day objects (day 1 through day ${input.duration}).`;
+  }
 
   return `TRIP DETAILS
 - Destination: ${input.destination}
@@ -469,9 +579,13 @@ async function fetchRecommendationsFromApi(
   input: RecommendationInput,
   cacheKey: string
 ) {
+  const scope = input.scope ?? "full";
+  const staticPrompt =
+    scope === "places" ? PLACES_PROMPT : scope === "route" ? ROUTE_PROMPT : STATIC_PROMPT;
+
   const message = await getClient().messages.create({
     model: "claude-sonnet-4-6",
-    max_tokens: 16000,
+    max_tokens: scope === "places" ? 6000 : 16000,
     // cache_control on system covers the tools + system prefix together.
     system: [
       {
@@ -484,7 +598,7 @@ async function fetchRecommendationsFromApi(
       {
         type: "web_search_20250305",
         name: "web_search",
-        max_uses: 5
+        max_uses: scope === "places" ? 3 : 5
       }
     ],
     messages: [
@@ -497,7 +611,7 @@ async function fetchRecommendationsFromApi(
           // below to confirm threshold is being reached.
           {
             type: "text",
-            text: STATIC_PROMPT,
+            text: staticPrompt,
             cache_control: { type: "ephemeral" }
           },
           // Dynamic block — unique per request, always sent fresh.

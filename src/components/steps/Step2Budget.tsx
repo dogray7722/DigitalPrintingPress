@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { DollarSign, ArrowLeftRight, Plane, Building2, Utensils, Compass, Bus, ShoppingBag, Wallet } from 'lucide-react'
+import { DollarSign, ArrowLeftRight, Plane, Fuel, Building2, Utensils, Compass, Bus, ShoppingBag, Wallet } from 'lucide-react'
 import { useWizardStore } from '../../store/wizardStore'
 import { CurrencySelector } from '../shared/CurrencySelector'
 import { TRIP_STYLE_PRESETS, BUDGET_CATEGORIES } from '../../data/tripStylePresets'
@@ -40,6 +40,7 @@ function BudgetInput({ value, onChange, sym }: { value: number; onChange: (v: nu
 
 const CATEGORY_ICONS = {
   flights: Plane,
+  gas: Fuel,
   hotel: Building2,
   food: Utensils,
   activities: Compass,
@@ -49,9 +50,13 @@ const CATEGORY_ICONS = {
 }
 
 export function Step2Budget() {
-  const { currency, destinationCurrency, tripStyle, budgets, duration, partySize, setField } = useWizardStore()
+  const { tripType, currency, destinationCurrency, tripStyle, budgets, duration, partySize, setField } = useWizardStore()
 
-  const totalBudget = computeTotalBudget(budgets, duration)
+  const totalBudget = computeTotalBudget(budgets, duration, tripType)
+  // Road trips swap the one-off airfare for a per-day Gas / EV amount.
+  const categories = BUDGET_CATEGORIES.filter(({ key }) =>
+    tripType === 'road' ? key !== 'flights' : key !== 'gas'
+  )
   const sym = getCurrencySymbol(currency)
 
   function applyPreset(style: TripStyle) {
@@ -119,7 +124,7 @@ export function Step2Budget() {
       <div>
         <div className="text-sm font-semibold text-gray-700 mb-3">Budget Amounts</div>
         <div className="grid grid-cols-2 gap-3">
-          {BUDGET_CATEGORIES.map(({ key, label, description }) => {
+          {categories.map(({ key, label, description }) => {
             const Icon = CATEGORY_ICONS[key]
             const isPerTrip = key === 'flights' || key === 'shopping'
             return (

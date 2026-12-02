@@ -1,7 +1,7 @@
 import type { TripStyle, BudgetAmounts } from '../types/wizard'
 
-// hotel / food / activities / transport / misc are per-night/per-day rates;
-// flights and shopping are per-trip totals. Default estimates were bumped ~30%
+// hotel / food / activities / transport / misc / gas are per-night/per-day rates;
+// flights and shopping are per-trip totals. `gas` replaces `flights` in road-trip mode. Default estimates were bumped ~30%
 // over prior figures to reflect current (inflationary) prices.
 export interface TripStylePreset {
   label: string
@@ -17,6 +17,7 @@ export const TRIP_STYLE_PRESETS: Record<TripStyle, TripStylePreset> = {
     icon: '🎒',
     budgets: {
       flights: 1000,
+      gas: 40,
       hotel: 52,
       food: 33,
       activities: 26,
@@ -31,6 +32,7 @@ export const TRIP_STYLE_PRESETS: Record<TripStyle, TripStylePreset> = {
     icon: '✈️',
     budgets: {
       flights: 1040,
+      gas: 60,
       hotel: 156,
       food: 78,
       activities: 65,
@@ -45,6 +47,7 @@ export const TRIP_STYLE_PRESETS: Record<TripStyle, TripStylePreset> = {
     icon: '💎',
     budgets: {
       flights: 3250,
+      gas: 90,
       hotel: 585,
       food: 260,
       activities: 234,
@@ -57,6 +60,7 @@ export const TRIP_STYLE_PRESETS: Record<TripStyle, TripStylePreset> = {
 
 export const BUDGET_CATEGORIES = [
   { key: 'flights' as const, label: 'Flights', description: 'Total round-trip airfare' },
+  { key: 'gas' as const, label: 'Gas / EV', description: 'Fuel or charging per day' },
   { key: 'hotel' as const, label: 'Hotel / Night', description: 'Accommodation per night' },
   { key: 'food' as const, label: 'Food / Day', description: 'Daily food & dining budget' },
   { key: 'activities' as const, label: 'Activities / Day', description: 'Daily sightseeing & activities' },

@@ -1,6 +1,14 @@
 import type { TripStyle } from '../../types/wizard'
 
+// 'full'   – regions + itinerary + events for one destination (flight trips, default)
+// 'places' – a single region of place guides for one road-trip waypoint
+// 'route'  – itinerary + events only, for the whole road-trip route
+export type RecommendationScope = 'full' | 'places' | 'route'
+
 export interface RecommendationRequest {
+  scope?: RecommendationScope
+  /** Ordered stops — used by the 'route' scope. */
+  waypoints?: string[]
   destination: string
   duration: number
   partySize: number

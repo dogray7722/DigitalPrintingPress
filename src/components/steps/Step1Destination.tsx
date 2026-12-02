@@ -1,5 +1,5 @@
 import { addDays, format } from 'date-fns'
-import { MapPin, Calendar, Users, Sparkles, ImagePlus } from 'lucide-react'
+import { MapPin, Calendar, Users, Sparkles, ImagePlus, Route, Plus, X } from 'lucide-react'
 import { useWizardStore } from '../../store/wizardStore'
 import { PictureUploader } from '../shared/PictureUploader'
 
@@ -10,12 +10,25 @@ const PARTY_OPTIONS = [
   { id: 'group' as const, label: 'Group', icon: '👥', size: 4 },
 ]
 
+const MAX_WAYPOINTS = 6
+
 export function Step1Destination() {
   const {
-    destination, useRecommendations,
+    tripType, destination, waypoints, useRecommendations,
     startDate, duration, partyType, partySize, overviewImage,
     setField,
   } = useWizardStore()
+
+  const isRoad = tripType === 'road'
+  const routeLabel = waypoints.map((w) => w.trim()).filter(Boolean).join(' → ')
+
+  const updateWaypoint = (i: number, value: string) =>
+    setField('waypoints', waypoints.map((w, idx) => (idx === i ? value : w)))
+  const removeWaypoint = (i: number) =>
+    setField('waypoints', waypoints.filter((_, idx) => idx !== i))
+  const addWaypoint = () => {
+    if (waypoints.length < MAX_WAYPOINTS) setField('waypoints', [...waypoints, ''])
+  }
 
   const endDate = startDate
     ? format(addDays(new Date(startDate), duration - 1), 'dd MMM yyyy')
@@ -25,20 +38,82 @@ export function Step1Destination() {
 
   return (
     <div className="space-y-7">
-      {/* Destination */}
+      {/* Trip type */}
+      <div>
+        <label htmlFor="trip-type" className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-2">
+          <Route size={15} className="text-indigo-500" />
+          Trip Type
+        </label>
+        <select
+          id="trip-type"
+          value={tripType}
+          onChange={(e) => setField('tripType', e.target.value as 'flight' | 'road')}
+          className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 transition-shadow"
+        >
+          <option value="flight">Flight</option>
+          <option value="road">Road trip</option>
+        </select>
+      </div>
+
+      {/* Destination (flight) / Trip Name (road trip) */}
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-2">
           <MapPin size={15} className="text-indigo-500" />
-          Destination
+          {isRoad ? 'Trip Name' : 'Destination'}
         </label>
         <input
           type="text"
           value={destination}
           onChange={(e) => setField('destination', e.target.value)}
-          placeholder="e.g. Tokyo, Japan  /  Amalfi Coast, Italy  /  New York, USA"
+          placeholder={
+            isRoad
+              ? 'e.g. Southwest Road Trip  /  Pacific Coast Highway'
+              : 'e.g. Tokyo, Japan  /  Amalfi Coast, Italy  /  New York, USA'
+          }
           className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-gray-400 transition-shadow"
         />
-        <p className="mt-1.5 text-xs text-gray-400">Enter any destination — leave blank for a generic, location-free planner</p>
+        <p className="mt-1.5 text-xs text-gray-400">
+          {isRoad
+            ? 'Names your workbook — leave blank to use your route'
+            : 'Enter any destination — leave blank for a generic, location-free planner'}
+        </p>
+
+        {isRoad && (
+          <div className="mt-4 space-y-2">
+            {waypoints.map((wp, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="w-6 text-center text-xs font-semibold text-indigo-500 shrink-0">{i + 1}</span>
+                <input
+                  type="text"
+                  value={wp}
+                  autoFocus={wp === '' && i === waypoints.length - 1}
+                  onChange={(e) => updateWaypoint(i, e.target.value)}
+                  placeholder="e.g. Moab, Utah"
+                  aria-label={`Waypoint ${i + 1}`}
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-gray-400 transition-shadow"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeWaypoint(i)}
+                  aria-label={`Remove waypoint ${i + 1}`}
+                  className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+            {waypoints.length < MAX_WAYPOINTS && (
+              <button
+                type="button"
+                onClick={addWaypoint}
+                className="flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+              >
+                <Plus size={15} />
+                Add waypoint
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* AI Recommendations toggle */}
@@ -49,7 +124,9 @@ export function Step1Destination() {
           </div>
           <div className="flex-1">
             <div className="flex items-center justify-between gap-3 mb-1">
-              <div className="font-semibold text-sm text-gray-900">AI Destination Recommendations</div>
+              <div className="font-semibold text-sm text-gray-900">
+                {isRoad ? 'AI Route Recommendations' : 'AI Destination Recommendations'}
+              </div>
               <button
                 type="button"
                 onClick={() => setField('useRecommendations', !useRecommendations)}
@@ -61,7 +138,13 @@ export function Step1Destination() {
               </button>
             </div>
             <p className="text-xs text-gray-600 leading-relaxed">
-              {useRecommendations ? (
+              {useRecommendations && isRoad ? (
+                <>
+                  ✨ Claude will research each stop on <strong>{routeLabel || 'your route'}</strong> live with web
+                  search and add a separate hotel, restaurant, and excursion guide for every waypoint, prefill a
+                  day-by-day driving itinerary, plus a bonus <strong>Annual Events</strong> tab. Requires at least one waypoint.
+                </>
+              ) : useRecommendations ? (
                 <>
                   ✨ Claude will research <strong>{destination || 'your destination'}</strong> live with web search
                   and add informational hotel, restaurant, and excursion guides (grouped by region) to those tabs,

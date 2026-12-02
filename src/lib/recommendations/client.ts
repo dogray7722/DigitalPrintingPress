@@ -41,6 +41,42 @@ export async function fetchExchangeRate(from: string, to: string): Promise<Excha
   }
 }
 
+/**
+ * Road-trip research: one 'places' request per waypoint (each becomes its own pin in the
+ * HOTELS / RESTAURANTS / EXCURSIONS guides) plus one 'route' request for the itinerary and
+ * events. A waypoint that fails is skipped so the rest still render; if every request fails
+ * the first error is rethrown.
+ */
+export async function fetchRoadTripRecommendations(
+  waypoints: string[],
+  base: Pick<RecommendationRequest, 'duration' | 'partySize' | 'travelMonth' | 'tripStyle'>
+): Promise<Recommendations> {
+  const [routeResult, ...placeResults] = await Promise.allSettled([
+    fetchRecommendations({ ...base, scope: 'route', destination: waypoints.join(' → '), waypoints }),
+    ...waypoints.map((wp) => fetchRecommendations({ ...base, scope: 'places', destination: wp })),
+  ])
+
+  const regions: RegionRec[] = []
+  placeResults.forEach((r, i) => {
+    if (r.status !== 'fulfilled') return
+    const first = r.value.regions[0]
+    if (!first) return
+    // Force the banner to the waypoint's own name so each stop reads as its own pin.
+    regions.push({ ...first, region: waypoints[i] })
+  })
+
+  const route = routeResult.status === 'fulfilled' ? routeResult.value : undefined
+
+  if (!route && regions.length === 0) {
+    const firstError = [routeResult, ...placeResults].find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected'
+    )
+    throw firstError?.reason instanceof Error ? firstError.reason : new Error('Recommendations request failed')
+  }
+
+  return { regions, itinerary: route?.itinerary ?? [], events: route?.events ?? [] }
+}
+
 export async function fetchRecommendations(
   input: RecommendationRequest
 ): Promise<Recommendations> {

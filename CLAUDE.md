@@ -34,6 +34,17 @@ Four steps, state in `src/store/wizardStore.ts` (Zustand):
 
 Navigation and validation live in `src/hooks/useWizardNavigation.ts`. When AI recs are on, only `destination` is required to advance from Step 1 (departure/return cities were removed).
 
+## Road-Trip Mode
+
+Step 1's **Trip Type** dropdown (`tripType: 'flight' | 'road'`, default flight) switches the wizard:
+
+- **Destination field** stays in road mode but is relabeled **Trip Name** and names the workbook (title, download filename, OVERVIEW headline). `state.destination` is reused — no new field. Blank → `getTripName()` (`src/lib/utils.ts`) falls back to the route (`A → B → C`); `useExcelGeneration` passes a state copy with that filled in.
+- **Waypoints** (`waypoints: string[]`, max 6, blanks ignored via `getActiveWaypoints`) are added with a `+ Add waypoint` link. With AI on, road mode requires ≥1 waypoint (Trip Name optional); the AI never sees the Trip Name.
+- **AI requests**: `fetchRoadTripRecommendations` (`client.ts`) makes one `scope: 'places'` request per waypoint (exactly one region, forced to the waypoint's name → one 📍 banner/pin per stop on ACCOMMODATION/DINING/EXCURSIONS, so `recommendationInsert.ts` is unchanged) plus one `scope: 'route'` request for ITINERARY + events. Failed waypoints are skipped; all-fail rethrows. `vite-plugin-recommendations.ts` has `PLACES_PROMPT`/`ROUTE_PROMPT`; `getCacheKey` prefixes non-`full` scopes (`places:`, `route:<days>:`) so existing flight cache entries stay valid and waypoints can't collide with full-destination results. OVERVIEW's neighborhood guide still caps at 5 regions.
+- **Budget**: `budgets.gas` (per day) replaces `budgets.flights` (per trip) in Step 2. It folds into the existing OVERVIEW **Transportation** row — `categoryBudgetAmounts()` uses `(gas × days) + transport × days` instead of `flights + transport × days` — so rows 15–20, chart ranges and SUMIFs are untouched. `computeTotalBudget(budgets, duration, tripType)` must stay in agreement with it. `gas` must exist in every `TRIP_STYLE_PRESETS` entry (`applyPreset` replaces the whole object).
+- Not adapted for road trips (flight-flavored): TASKS seeds, packing list, TRANSPORTATION Mode default, QUICK START/INSTRUCTIONS "flights" wording.
+- Verified by `scripts/verify-road-trip.mjs`.
+
 ## Generated Sheets (tab order)
 
 All sheet builders are in `src/lib/excel/sheets/`. The entry point is `src/lib/excel/index.ts`. Tab order matches build-call order in `index.ts`; UI toggle order in `src/types/wizard.ts` (`ALL_SHEET_IDS`) mirrors it minus always-on sheets.
@@ -372,6 +383,7 @@ node scripts/verify-sheet-protection.mjs
 node scripts/verify-quick-nav-icons.mjs      # OVERVIEW JUMP TO strip: per-sheet emoji survive into the hyperlink `display` attr; no r:id; cover-photo drawing rel intact
 node scripts/verify-check-dropdowns.mjs      # PACKING LIST C / TASKS D one-option "✓" dropdown matches the COUNTIF literal, in-model and in raw XML
 node scripts/verify-quick-start.mjs          # QUICK START is tab 1, its jump links are native location+display, its step numbering has no gaps, and it only advertises recommendation guides that exist
+node scripts/verify-road-trip.mjs            # road mode: one 📍 pin per waypoint on the 3 guides, Transportation = (gas + transport) × days, totals match computeTotalBudget; flight mode unchanged
 node scripts/verify-rec-jump-links.mjs       # tracker row-2 "★ Recommendations →" button: native location+display XML, no r:id, no leftover hyperlink rels, chip styling contrasts the band, and band fill preserved when there's no guide
 ```
 

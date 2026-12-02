@@ -43,7 +43,7 @@ const state = {
   overviewImage: null,
   currency: 'USD',
   tripStyle: 'midrange',
-  budgets: { flights: 1040, hotel: 195, food: 78, activities: 65, transport: 39, shopping: 200, misc: 52 },
+  budgets: { flights: 1040, gas: 60, hotel: 195, food: 78, activities: 65, transport: 39, shopping: 200, misc: 52 },
   theme: 'sakura',
   accentColor: '',
   chartStyle: 'bar',

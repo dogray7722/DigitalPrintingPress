@@ -9,6 +9,7 @@ export type SheetId =
   | 'tasks'
   | 'events'
 
+export type TripType = 'flight' | 'road'
 export type PartyType = 'solo' | 'couple' | 'family' | 'group'
 export type TripStyle = 'budget' | 'midrange' | 'luxury'
 export type FontFamily = 'sans' | 'serif' | 'mono'
@@ -16,7 +17,10 @@ export type FontSize = 'small' | 'medium' | 'large'
 export type ThemeId = 'sakura' | 'ocean' | 'forest' | 'desert' | 'inkwell' | 'parchment'
 
 export interface BudgetAmounts {
+  /** Per-trip airfare total. Used in flight mode only. */
   flights: number
+  /** Per-day gas / EV charging. Replaces `flights` in road-trip mode. */
+  gas: number
   hotel: number
   food: number
   activities: number
@@ -78,7 +82,11 @@ export const SHEET_ICONS: Record<SheetId, string> = {
 
 export interface WizardState {
   // Step 1
+  tripType: TripType
+  /** Destination (flight) — or the Trip Name (road trip), which names the workbook. */
   destination: string
+  /** Road-trip stops, in order. Blank entries are ignored downstream. */
+  waypoints: string[]
   useRecommendations: boolean
   startDate: string
   duration: number
@@ -104,7 +112,9 @@ export interface WizardState {
 }
 
 export const DEFAULT_STATE: WizardState = {
+  tripType: 'flight',
   destination: '',
+  waypoints: [],
   useRecommendations: false,
   startDate: '',
   duration: 7,
@@ -119,6 +129,7 @@ export const DEFAULT_STATE: WizardState = {
   // Defaults bumped ~30% over prior estimates to reflect current (inflationary) prices.
   budgets: {
     flights: 1040,
+    gas: 60,
     hotel: 195,
     food: 78,
     activities: 65,
