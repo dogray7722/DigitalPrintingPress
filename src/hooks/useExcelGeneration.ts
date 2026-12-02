@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import type { WizardState } from '../types/wizard'
 import type { Recommendations, ExchangeRate } from '../lib/recommendations/types'
+import { getActiveWaypoints, getTripName } from '../lib/utils'
 
 type Status = 'idle' | 'researching' | 'generating' | 'success' | 'error'
 
@@ -15,19 +16,26 @@ export function useExcelGeneration() {
     let exchangeRate: ExchangeRate | undefined
 
     try {
-      if (state.useRecommendations && state.destination.trim()) {
+      const isRoad = state.tripType === 'road'
+      const waypoints = getActiveWaypoints(state)
+      const canResearch = isRoad ? waypoints.length > 0 : !!state.destination.trim()
+
+      if (state.useRecommendations && canResearch) {
         setStatus('researching')
-        const { fetchRecommendations, fetchExchangeRate } = await import('../lib/recommendations/client')
+        const { fetchRecommendations, fetchRoadTripRecommendations, fetchExchangeRate } =
+          await import('../lib/recommendations/client')
         const needsRate = state.destinationCurrency &&
           state.destinationCurrency !== state.currency
+        const base = {
+          duration: state.duration,
+          partySize: state.partySize,
+          travelMonth: state.travelMonth,
+          tripStyle: state.tripStyle,
+        }
         const [recs, rate] = await Promise.all([
-          fetchRecommendations({
-            destination: state.destination,
-            duration: state.duration,
-            partySize: state.partySize,
-            travelMonth: state.travelMonth,
-            tripStyle: state.tripStyle,
-          }),
+          isRoad
+            ? fetchRoadTripRecommendations(waypoints, base)
+            : fetchRecommendations({ ...base, destination: state.destination }),
           needsRate
             ? fetchExchangeRate(state.currency, state.destinationCurrency)
             : Promise.resolve(null),
@@ -38,12 +46,14 @@ export function useExcelGeneration() {
 
       setStatus('generating')
       const { generateWorkbook } = await import('../lib/excel')
-      const blob = await generateWorkbook(state, recommendations, exchangeRate)
+      // Road trips: a blank Trip Name falls back to the route so the workbook is still titled.
+      const effective = state.tripType === 'road' ? { ...state, destination: getTripName(state) } : state
+      const blob = await generateWorkbook(effective, recommendations, exchangeRate)
 
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      const dest = (state.destination || 'Travel').replace(/[^a-z0-9]/gi, '-')
+      const dest = (effective.destination || 'Travel').replace(/[^a-z0-9]/gi, '-')
       a.download = `${dest}-Travel-Planner.xlsx`
       document.body.appendChild(a)
       a.click()

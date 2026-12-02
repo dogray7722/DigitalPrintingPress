@@ -34,10 +34,14 @@ export function categoryBudgetAmounts(
 ): { key: string; amount: number }[] {
   return BUDGET_CATEGORIES.map(({ key, budget, perTrip }) => ({
     key,
-    // Transportation combines the flights lump-sum with the per-day transport budget.
+    // Transportation combines the airfare lump-sum (flight trips) or per-day gas/EV
+    // (road trips) with the per-day local transport budget.
     amount:
       key === 'Transportation'
-        ? state.budgets.flights + state.budgets.transport * state.duration
+        ? (state.tripType === 'road'
+            ? state.budgets.gas * state.duration
+            : state.budgets.flights) +
+          state.budgets.transport * state.duration
         : perTrip
           ? state.budgets[budget as keyof typeof state.budgets]
           : (state.budgets[budget as keyof typeof state.budgets] as number) * state.duration,
@@ -507,7 +511,7 @@ export function buildOverviewSheet(
   const dest = state.destination || 'My Trip'
   const startDate = state.startDate ? new Date(state.startDate) : new Date()
   const endDate = addDays(startDate, state.duration - 1)
-  const totalBudget = computeTotalBudget(state.budgets, state.duration)
+  const totalBudget = computeTotalBudget(state.budgets, state.duration, state.tripType)
   const currSym = getCurrencySymbol(state.currency)
 
   // The currency-exchange widget occupies B17:E22 when it's built (skipped when source

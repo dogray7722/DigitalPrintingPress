@@ -2,7 +2,7 @@ import { Download, CheckCircle2, AlertCircle, Loader2, Sparkles } from 'lucide-r
 import { format, addDays } from 'date-fns'
 import { useWizardStore } from '../../store/wizardStore'
 import { useExcelGeneration } from '../../hooks/useExcelGeneration'
-import { computeTotalBudget } from '../../lib/utils'
+import { computeTotalBudget, getActiveWaypoints, getRouteString, getTripName } from '../../lib/utils'
 import { getCurrencySymbol } from '../../data/currencies'
 import { THEME_LABELS, THEMES } from '../../types/theme'
 import { TRIP_STYLE_PRESETS } from '../../data/tripStylePresets'
@@ -16,7 +16,10 @@ export function Step4Preview() {
   const state = useWizardStore()
   const { status, error, generate, reset, isGenerating, isResearching } = useExcelGeneration()
 
-  const totalBudget = computeTotalBudget(state.budgets, state.duration)
+  const isRoad = state.tripType === 'road'
+  const tripName = getTripName(state)
+  const routeString = getRouteString(state)
+  const totalBudget = computeTotalBudget(state.budgets, state.duration, state.tripType)
   const sym = getCurrencySymbol(state.currency)
   const palette = THEMES[state.theme]
 
@@ -35,8 +38,9 @@ export function Step4Preview() {
 
   const fontFamilyLabels = { sans: 'Sans-Serif', serif: 'Serif', mono: 'Monospace' }
 
-  const recommendationsBlocked = state.useRecommendations && !state.destination.trim()
-  const canGenerate = !!state.startDate && (!state.useRecommendations || !!state.destination.trim())
+  const hasAiInput = isRoad ? getActiveWaypoints(state).length > 0 : !!state.destination.trim()
+  const recommendationsBlocked = state.useRecommendations && !hasAiInput
+  const canGenerate = !!state.startDate && (!state.useRecommendations || hasAiInput)
 
   return (
     <div className="space-y-6">
@@ -51,14 +55,14 @@ export function Step4Preview() {
             className="font-bold text-lg tracking-wide"
             style={{ color: hexFromArgb(palette.primaryText) }}
           >
-            ✈  {state.destination ? state.destination.toUpperCase() : 'YOUR DESTINATION'}
+            {isRoad ? '🚗' : '✈'}  {tripName ? tripName.toUpperCase() : isRoad ? 'YOUR ROAD TRIP' : 'YOUR DESTINATION'}
           </div>
           <div
             className="text-sm mt-0.5 opacity-80"
             style={{ color: hexFromArgb(palette.primaryText) }}
           >
             Travel Planner
-            {state.useRecommendations && state.destination && (
+            {state.useRecommendations && tripName && (
               <span className="ml-2 inline-flex items-center gap-1">
                 · <Sparkles size={11} /> AI-prefilled
               </span>
@@ -77,6 +81,13 @@ export function Step4Preview() {
               <div className="text-sm font-semibold text-gray-800 mt-0.5">{endFormatted}</div>
             </div>
           </div>
+
+          {isRoad && (
+            <div className="px-4 py-3">
+              <div className="text-xs text-gray-400 font-medium">ROUTE</div>
+              <div className="text-sm font-semibold text-gray-800 mt-0.5">{routeString || 'No waypoints added'}</div>
+            </div>
+          )}
 
           <div className="grid grid-cols-3 divide-x divide-gray-100">
             <div className="px-4 py-3">
@@ -200,7 +211,7 @@ export function Step4Preview() {
         {isResearching ? (
           <>
             <Sparkles size={20} className="animate-pulse" />
-            Researching {state.destination} with AI…
+            Researching {isRoad ? routeString : state.destination} with AI…
           </>
         ) : isGenerating ? (
           <>
@@ -223,7 +234,7 @@ export function Step4Preview() {
 
       {recommendationsBlocked && (
         <p className="text-center text-xs text-amber-600">
-          ⚠️ AI recommendations need a destination. Go back to Step 1 to enter one (or turn off the recommendations toggle).
+          ⚠️ AI recommendations need {isRoad ? 'at least one waypoint' : 'a destination'}. Go back to Step 1 to enter one (or turn off the recommendations toggle).
         </p>
       )}
 
